@@ -1,0 +1,1246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Against the Odds — The Veil: World Map</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;900&family=Crimson+Pro:ital,wght@0,300;0,400;0,600;1,300;1,400&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --veil-deep: #04080F;
+  --veil-mid:  #0A1628;
+  --veil-rim:  #0F2040;
+  --teal:      #3ECFCF;
+  --teal-dim:  #1A7A7A;
+  --gold:      #D4A017;
+  --gold-dim:  #8B6914;
+  --crimson:   #C0392B;
+  --ink:       #0D0D0D;
+  --paper:     #F5F0E8;
+  --mist:      rgba(62,207,207,0.08);
+}
+
+html, body {
+  width: 100%; height: 100%;
+  overflow: hidden;
+  background: var(--veil-deep);
+  font-family: 'Crimson Pro', serif;
+  cursor: crosshair;
+}
+
+/* ── HEADER BAR ── */
+#header {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+  height: 52px;
+  background: rgba(4,8,15,0.92);
+  border-bottom: 1px solid rgba(62,207,207,0.2);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 24px;
+  backdrop-filter: blur(8px);
+}
+#header-title {
+  font-family: 'Cinzel', serif;
+  font-size: 15px; font-weight: 700; letter-spacing: 4px;
+  color: var(--gold);
+  text-transform: uppercase;
+}
+#header-sub {
+  font-family: 'Space Mono', monospace;
+  font-size: 9px; letter-spacing: 3px; color: rgba(62,207,207,0.5);
+  text-transform: uppercase;
+}
+#controls {
+  display: flex; gap: 10px; align-items: center;
+}
+.ctrl-btn {
+  background: rgba(62,207,207,0.08);
+  border: 1px solid rgba(62,207,207,0.25);
+  color: var(--teal);
+  font-family: 'Space Mono', monospace;
+  font-size: 11px; padding: 5px 12px;
+  cursor: pointer; letter-spacing: 1px;
+  transition: all 0.2s;
+}
+.ctrl-btn:hover { background: rgba(62,207,207,0.18); border-color: var(--teal); }
+
+/* ── MAP VIEWPORT ── */
+#viewport {
+  position: fixed; inset: 52px 0 0 0;
+  overflow: hidden;
+}
+#map-root {
+  position: absolute;
+  width: 3200px; height: 2400px;
+  transform-origin: 0 0;
+  cursor: grab;
+}
+#map-root.dragging { cursor: grabbing; }
+
+/* ── VEIL BACKGROUND ── */
+#veil-bg {
+  position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 50% 50%, #0A1628 0%, #060D18 50%, #030810 100%);
+}
+
+/* Animated ley lines */
+.ley-line {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0;
+  animation: ley-pulse 6s ease-in-out infinite;
+}
+@keyframes ley-pulse {
+  0%,100% { opacity: 0; }
+  40%, 60% { opacity: 1; }
+}
+
+/* Floating Veil particles */
+.veil-particle {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: drift linear infinite;
+}
+@keyframes drift {
+  0%   { transform: translate(0,0) scale(1); opacity: 0; }
+  10%  { opacity: 1; }
+  90%  { opacity: 0.6; }
+  100% { transform: translate(var(--dx), var(--dy)) scale(0.5); opacity: 0; }
+}
+
+/* ── STRAND ISLANDS ── */
+.strand {
+  position: absolute;
+  cursor: pointer;
+  transition: filter 0.3s;
+}
+.strand:hover .strand-glow { opacity: 1; }
+.strand:hover .strand-label { opacity: 1; transform: translateX(-50%) translateY(-2px); }
+.strand.active .strand-glow { opacity: 1; }
+
+.strand-glow {
+  position: absolute; inset: -20px;
+  border-radius: 50%;
+  opacity: 0.35;
+  transition: opacity 0.3s;
+  pointer-events: none;
+  animation: glow-breathe 4s ease-in-out infinite;
+}
+@keyframes glow-breathe {
+  0%,100% { transform: scale(1); }
+  50%      { transform: scale(1.06); }
+}
+
+.strand-shape {
+  position: relative; z-index: 2;
+  display: flex; align-items: center; justify-content: center;
+}
+
+.strand-label {
+  position: absolute;
+  bottom: calc(100% + 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  opacity: 0.6;
+  transition: all 0.25s;
+  pointer-events: none;
+  text-align: center;
+  white-space: nowrap;
+  z-index: 10;
+}
+.strand-label .lname {
+  font-family: 'Cinzel', serif;
+  font-size: 13px; font-weight: 700; letter-spacing: 2px;
+  display: block;
+}
+.strand-label .lsub {
+  font-family: 'Space Mono', monospace;
+  font-size: 9px; letter-spacing: 2px; color: rgba(255,255,255,0.45);
+  display: block; margin-top: 2px;
+}
+
+/* location dots inside a strand panel */
+.loc-dot {
+  position: absolute;
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.7);
+  border: 1.5px solid rgba(255,255,255,0.9);
+  cursor: pointer;
+  z-index: 5;
+  transition: transform 0.2s, background 0.2s;
+}
+.loc-dot:hover { transform: scale(1.8); background: white; }
+.loc-dot::after {
+  content: attr(data-name);
+  position: absolute;
+  left: 12px; top: -3px;
+  white-space: nowrap;
+  font-family: 'Space Mono', monospace;
+  font-size: 8px; color: rgba(255,255,255,0.65);
+  pointer-events: none;
+  letter-spacing: 1px;
+}
+
+/* ── INFO PANEL ── */
+#panel {
+  position: fixed;
+  right: -440px; top: 52px; bottom: 0;
+  width: 420px;
+  background: rgba(4,8,15,0.97);
+  border-left: 1px solid rgba(62,207,207,0.2);
+  backdrop-filter: blur(16px);
+  z-index: 200;
+  transition: right 0.4s cubic-bezier(0.16,1,0.3,1);
+  display: flex; flex-direction: column;
+  overflow: hidden;
+}
+#panel.open { right: 0; }
+
+#panel-header {
+  padding: 28px 28px 0;
+  flex-shrink: 0;
+}
+#panel-strand-tag {
+  font-family: 'Space Mono', monospace;
+  font-size: 9px; letter-spacing: 4px; text-transform: uppercase;
+  margin-bottom: 8px;
+}
+#panel-title {
+  font-family: 'Cinzel', serif;
+  font-size: 30px; font-weight: 900; line-height: 1;
+  color: white; margin-bottom: 6px;
+}
+#panel-myth {
+  font-family: 'Space Mono', monospace;
+  font-size: 10px; letter-spacing: 3px; color: rgba(255,255,255,0.35);
+  text-transform: uppercase; margin-bottom: 20px;
+}
+#panel-divider {
+  height: 1px; background: rgba(255,255,255,0.1); margin: 0 28px;
+}
+#panel-body {
+  padding: 20px 28px 28px;
+  overflow-y: auto; flex: 1;
+}
+#panel-body::-webkit-scrollbar { width: 3px; }
+#panel-body::-webkit-scrollbar-track { background: transparent; }
+#panel-body::-webkit-scrollbar-thumb { background: rgba(62,207,207,0.3); }
+
+.panel-section { margin-bottom: 22px; }
+.panel-section-label {
+  font-family: 'Space Mono', monospace;
+  font-size: 8px; letter-spacing: 4px; text-transform: uppercase;
+  margin-bottom: 8px; opacity: 0.45;
+}
+.panel-section-text {
+  font-size: 15px; line-height: 1.75; color: rgba(255,255,255,0.78);
+}
+.panel-section-text em { color: var(--gold); font-style: normal; font-weight: 600; }
+
+.loc-list { display: flex; flex-direction: column; gap: 8px; }
+.loc-item {
+  display: flex; gap: 12px; align-items: flex-start;
+  padding: 10px 14px;
+  background: rgba(255,255,255,0.04);
+  border-left: 3px solid rgba(255,255,255,0.15);
+}
+.loc-item .loc-name {
+  font-family: 'Cinzel', serif; font-size: 12px; font-weight: 600;
+  color: white; margin-bottom: 3px; letter-spacing: 1px;
+}
+.loc-item .loc-desc {
+  font-size: 13px; color: rgba(255,255,255,0.55); line-height: 1.5;
+}
+
+.status-badge {
+  display: inline-block;
+  font-family: 'Space Mono', monospace;
+  font-size: 9px; letter-spacing: 2px; padding: 3px 10px;
+  text-transform: uppercase; margin-bottom: 16px;
+}
+
+#panel-close {
+  position: absolute; top: 18px; right: 18px;
+  width: 32px; height: 32px;
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.12);
+  color: rgba(255,255,255,0.5);
+  font-size: 16px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: all 0.2s;
+}
+#panel-close:hover { background: rgba(255,255,255,0.12); color: white; }
+
+/* episodes mention */
+.ep-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.ep-tag {
+  font-family: 'Space Mono', monospace;
+  font-size: 9px; letter-spacing: 1px; padding: 3px 8px;
+  background: rgba(212,160,23,0.12);
+  border: 1px solid rgba(212,160,23,0.3);
+  color: var(--gold);
+}
+
+/* ── LEGEND ── */
+#legend {
+  position: fixed; left: 20px; bottom: 20px; z-index: 100;
+  background: rgba(4,8,15,0.88);
+  border: 1px solid rgba(62,207,207,0.18);
+  padding: 14px 18px;
+  backdrop-filter: blur(8px);
+  min-width: 180px;
+}
+.legend-title {
+  font-family: 'Space Mono', monospace;
+  font-size: 8px; letter-spacing: 4px; color: rgba(255,255,255,0.3);
+  text-transform: uppercase; margin-bottom: 12px;
+}
+.legend-item {
+  display: flex; align-items: center; gap: 10px;
+  margin-bottom: 8px;
+}
+.legend-swatch {
+  width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0;
+  border: 1.5px solid rgba(255,255,255,0.3);
+}
+.legend-label {
+  font-family: 'Crimson Pro', serif;
+  font-size: 13px; color: rgba(255,255,255,0.65);
+}
+
+/* ── COMPASS WIDGET ── */
+#compass-widget {
+  position: fixed; right: 20px; bottom: 20px; z-index: 100;
+  width: 80px; height: 80px;
+}
+
+/* ── MINI MAP ── */
+#mini-map {
+  position: fixed; left: 20px; top: 72px; z-index: 100;
+  width: 160px; height: 120px;
+  background: rgba(4,8,15,0.88);
+  border: 1px solid rgba(62,207,207,0.18);
+  backdrop-filter: blur(8px);
+  overflow: hidden;
+}
+#mini-viewport-indicator {
+  position: absolute;
+  border: 1px solid rgba(212,160,23,0.6);
+  background: rgba(212,160,23,0.06);
+  pointer-events: none;
+  transition: all 0.1s;
+}
+.mini-strand-dot {
+  position: absolute;
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  transform: translate(-50%,-50%);
+}
+
+/* tooltip */
+#tooltip {
+  position: fixed; pointer-events: none; z-index: 300;
+  background: rgba(4,8,15,0.95);
+  border: 1px solid rgba(62,207,207,0.3);
+  padding: 8px 12px;
+  font-family: 'Space Mono', monospace;
+  font-size: 10px; color: var(--teal);
+  letter-spacing: 1px;
+  opacity: 0; transition: opacity 0.15s;
+  white-space: nowrap;
+}
+</style>
+</head>
+<body>
+
+<div id="header">
+  <div>
+    <div id="header-title">Against the Odds — The Veil</div>
+    <div id="header-sub">Interactive World Map · Click any Strand to explore</div>
+  </div>
+  <div id="controls">
+    <button class="ctrl-btn" id="btn-reset">RESET VIEW</button>
+    <button class="ctrl-btn" id="btn-zoomin">+ ZOOM</button>
+    <button class="ctrl-btn" id="btn-zoomout">− ZOOM</button>
+  </div>
+</div>
+
+<div id="viewport">
+  <div id="map-root">
+
+    <!-- VEIL BACKGROUND -->
+    <div id="veil-bg"></div>
+    <canvas id="veil-canvas" style="position:absolute;inset:0;pointer-events:none;"></canvas>
+    <svg id="veil-svg" style="position:absolute;inset:0;pointer-events:none;" width="3200" height="2400"></svg>
+
+    <!-- ═══ STRANDS ═══ -->
+
+    <!-- 1. ASGARD STRAND — Norse — upper left -->
+    <div class="strand" id="s-asgard" style="left:420px;top:240px;"
+      data-id="asgard" data-name="Asgard Strand" data-myth="Norse Mythology">
+      <div class="strand-glow" style="background:radial-gradient(circle,rgba(100,160,255,0.5),transparent 70%);"></div>
+      <div class="strand-label"><span class="lname" style="color:#6AA0F0;">ASGARD STRAND</span><span class="lsub">NORSE MYTHOLOGY</span></div>
+      <svg width="220" height="180" class="strand-shape" viewBox="0 0 220 180">
+        <!-- Fjord landscape, geometric/angular Norse style -->
+        <defs>
+          <radialGradient id="g-asgard" cx="50%" cy="60%" r="60%">
+            <stop offset="0%" stop-color="#1A2A4A"/>
+            <stop offset="100%" stop-color="#0A1428"/>
+          </radialGradient>
+          <clipPath id="clip-asgard"><ellipse cx="110" cy="90" rx="100" ry="82"/></clipPath>
+        </defs>
+        <ellipse cx="110" cy="90" rx="100" ry="82" fill="url(#g-asgard)" stroke="#6AA0F0" stroke-width="2"/>
+        <!-- Mountains -->
+        <polygon points="20,140 55,70 90,140" fill="#0D1E38" stroke="#1A3060" stroke-width="1.5"/>
+        <polygon points="50,140 90,55 130,140" fill="#122040" stroke="#1A3060" stroke-width="1.5"/>
+        <polygon points="120,140 155,75 190,140" fill="#0D1E38" stroke="#1A3060" stroke-width="1.5"/>
+        <!-- Snow caps -->
+        <polygon points="55,70 65,88 45,88" fill="rgba(200,220,255,0.5)"/>
+        <polygon points="90,55 102,78 78,78" fill="rgba(200,220,255,0.5)"/>
+        <polygon points="155,75 165,94 145,94" fill="rgba(200,220,255,0.5)"/>
+        <!-- Fjord water -->
+        <ellipse cx="110" cy="150" rx="70" ry="18" fill="#1A3A5A" stroke="#3A6AAA" stroke-width="1"/>
+        <!-- Two moons -->
+        <circle cx="50" cy="35" r="12" fill="rgba(180,200,255,0.7)" stroke="rgba(180,200,255,0.9)" stroke-width="1"/>
+        <circle cx="75" cy="25" r="8" fill="rgba(255,230,180,0.6)" stroke="rgba(255,230,180,0.8)" stroke-width="1"/>
+        <!-- Serpent hint in water -->
+        <path d="M55 148 Q80 140 110 148 Q140 155 165 148" fill="none" stroke="rgba(100,160,255,0.4)" stroke-width="2.5" stroke-dasharray="4 3"/>
+      </svg>
+      <!-- Location dots -->
+      <div class="loc-dot" style="left:95px;top:130px;" data-name="Coastal Village"></div>
+      <div class="loc-dot" style="left:50px;top:100px;" data-name="Loki's Road"></div>
+      <div class="loc-dot" style="left:155px;top:115px;" data-name="Allfather's Ruin"></div>
+    </div>
+
+    <!-- 2. OLYMPUS STRAND — Greek — upper center -->
+    <div class="strand" id="s-olympus" style="left:900px;top:180px;"
+      data-id="olympus" data-name="Olympus Strand" data-myth="Greek Mythology">
+      <div class="strand-glow" style="background:radial-gradient(circle,rgba(255,220,100,0.5),transparent 70%);"></div>
+      <div class="strand-label"><span class="lname" style="color:#F0C840;">OLYMPUS STRAND</span><span class="lsub">GREEK MYTHOLOGY</span></div>
+      <svg width="240" height="200" class="strand-shape" viewBox="0 0 240 200">
+        <defs>
+          <radialGradient id="g-olympus" cx="50%" cy="50%" r="55%">
+            <stop offset="0%" stop-color="#2A2010"/>
+            <stop offset="100%" stop-color="#180E04"/>
+          </radialGradient>
+        </defs>
+        <ellipse cx="120" cy="100" rx="110" ry="90" fill="url(#g-olympus)" stroke="#F0C840" stroke-width="2"/>
+        <!-- Mount Olympus -->
+        <polygon points="60,165 120,40 180,165" fill="#3A2A14" stroke="#6A5020" stroke-width="1.5"/>
+        <polygon points="85,165 120,70 155,165" fill="#4A3A1C" stroke="#7A6030" stroke-width="1"/>
+        <!-- Temple on summit -->
+        <rect x="106" y="42" width="28" height="18" fill="#C8A850" stroke="#0D0D0D" stroke-width="1.5"/>
+        <polygon points="106,42 120,30 134,42" fill="#D4B860" stroke="#0D0D0D" stroke-width="1.5"/>
+        <!-- Columns (tiny) -->
+        <line x1="111" y1="42" x2="111" y2="60" stroke="#0D0D0D" stroke-width="1.5"/>
+        <line x1="116" y1="42" x2="116" y2="60" stroke="#0D0D0D" stroke-width="1.5"/>
+        <line x1="124" y1="42" x2="124" y2="60" stroke="#0D0D0D" stroke-width="1.5"/>
+        <line x1="129" y1="42" x2="129" y2="60" stroke="#0D0D0D" stroke-width="1.5"/>
+        <!-- Sky with stars -->
+        <circle cx="35" cy="40" r="2" fill="rgba(255,250,200,0.7)"/>
+        <circle cx="200" cy="30" r="1.5" fill="rgba(255,250,200,0.6)"/>
+        <circle cx="210" cy="55" r="2" fill="rgba(255,250,200,0.5)"/>
+        <circle cx="25" cy="70" r="1.5" fill="rgba(255,250,200,0.6)"/>
+        <!-- Ruins at base -->
+        <rect x="30" y="145" width="30" height="20" fill="rgba(200,168,80,0.3)" stroke="rgba(200,168,80,0.5)" stroke-width="1"/>
+        <rect x="180" y="140" width="25" height="25" fill="rgba(200,168,80,0.3)" stroke="rgba(200,168,80,0.5)" stroke-width="1"/>
+        <!-- Lightning -->
+        <path d="M190 35 L183 55 L188 55 L180 75" fill="none" stroke="rgba(240,200,64,0.6)" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <div class="loc-dot" style="left:108px;top:42px;" data-name="Mount Olympus HQ"></div>
+      <div class="loc-dot" style="left:42px;top:130px;" data-name="Prometheus Underground"></div>
+      <div class="loc-dot" style="left:185px;top:128px;" data-name="Hermes' Route"></div>
+      <div class="loc-dot" style="left:105px;top:145px;" data-name="The Agora (Ruins)"></div>
+    </div>
+
+    <!-- 3. DUAT STRAND — Egyptian — upper right -->
+    <div class="strand" id="s-duat" style="left:1400px;top:270px;"
+      data-id="duat" data-name="Duat Strand" data-myth="Egyptian Mythology">
+      <div class="strand-glow" style="background:radial-gradient(circle,rgba(212,160,23,0.5),transparent 70%);"></div>
+      <div class="strand-label"><span class="lname" style="color:#D4A017;">DUAT STRAND</span><span class="lsub">EGYPTIAN MYTHOLOGY</span></div>
+      <svg width="230" height="195" class="strand-shape" viewBox="0 0 230 195">
+        <defs>
+          <radialGradient id="g-duat" cx="50%" cy="50%" r="55%">
+            <stop offset="0%" stop-color="#1A1400"/>
+            <stop offset="100%" stop-color="#0A0800"/>
+          </radialGradient>
+        </defs>
+        <ellipse cx="115" cy="97" rx="105" ry="85" fill="url(#g-duat)" stroke="#D4A017" stroke-width="2"/>
+        <!-- Pyramids -->
+        <polygon points="25,165 75,80 125,165" fill="#2A1E04" stroke="#8B6914" stroke-width="1.5"/>
+        <polygon points="95,165 135,95 175,165" fill="#301F00" stroke="#8B6914" stroke-width="1.5"/>
+        <!-- Pyramid caps glow -->
+        <polygon points="75,80 80,92 70,92" fill="#D4A017" opacity="0.8"/>
+        <polygon points="135,95 139,106 131,106" fill="#D4A017" opacity="0.6"/>
+        <!-- Eye of Ra -->
+        <ellipse cx="170" cy="45" rx="22" ry="14" fill="#1A1400" stroke="#D4A017" stroke-width="1.5"/>
+        <ellipse cx="170" cy="45" rx="10" ry="10" fill="#D4A017" opacity="0.9"/>
+        <ellipse cx="170" cy="45" rx="5" ry="5" fill="#0D0D0D"/>
+        <!-- Tears from eye (overflow) -->
+        <path d="M155 55 Q150 70 148 85" fill="none" stroke="rgba(212,160,23,0.4)" stroke-width="1.5"/>
+        <path d="M185 55 Q188 70 190 85" fill="none" stroke="rgba(212,160,23,0.3)" stroke-width="1.5"/>
+        <!-- Anubis silhouette small -->
+        <path d="M45 155 L45 135 L50 120 L55 135 L55 155" fill="rgba(212,160,23,0.5)" stroke="rgba(212,160,23,0.7)" stroke-width="1"/>
+        <ellipse cx="50" cy="118" rx="6" ry="8" fill="rgba(212,160,23,0.5)" stroke="rgba(212,160,23,0.7)" stroke-width="1"/>
+        <!-- Souls as dots floating -->
+        <circle cx="100" cy="55" r="2" fill="rgba(255,240,200,0.6)"/>
+        <circle cx="110" cy="48" r="1.5" fill="rgba(255,240,200,0.5)"/>
+        <circle cx="88" cy="62" r="2" fill="rgba(255,240,200,0.4)"/>
+        <circle cx="130" cy="52" r="1.5" fill="rgba(255,240,200,0.6)"/>
+      </svg>
+      <div class="loc-dot" style="left:70px;top:90px;" data-name="Hall of Two Truths"></div>
+      <div class="loc-dot" style="left:40px;top:135px;" data-name="Anubis' Registry"></div>
+      <div class="loc-dot" style="left:140px;top:108px;" data-name="Soul Overflow Camps"></div>
+      <div class="loc-dot" style="left:165px;top:38px;" data-name="Eye of Ra Observatory"></div>
+    </div>
+
+    <!-- 4. XIBALBA STRAND — Mayan — lower left -->
+    <div class="strand" id="s-xibalba" style="left:340px;top:900px;"
+      data-id="xibalba" data-name="Xibalba Strand" data-myth="Mayan Mythology">
+      <div class="strand-glow" style="background:radial-gradient(circle,rgba(80,200,120,0.5),transparent 70%);"></div>
+      <div class="strand-label"><span class="lname" style="color:#50C878;">XIBALBA STRAND</span><span class="lsub">MAYAN MYTHOLOGY</span></div>
+      <svg width="220" height="190" class="strand-shape" viewBox="0 0 220 190">
+        <defs>
+          <radialGradient id="g-xib" cx="50%" cy="55%" r="58%">
+            <stop offset="0%" stop-color="#0A200A"/>
+            <stop offset="100%" stop-color="#050E05"/>
+          </radialGradient>
+        </defs>
+        <ellipse cx="110" cy="95" rx="100" ry="82" fill="url(#g-xib)" stroke="#50C878" stroke-width="2"/>
+        <!-- Step pyramid (Mayan) -->
+        <rect x="60" y="150" width="100" height="15" fill="#1A3A1A" stroke="#2A5A2A" stroke-width="1"/>
+        <rect x="70" y="132" width="80" height="18" fill="#1E421E" stroke="#2A5A2A" stroke-width="1"/>
+        <rect x="82" y="116" width="56" height="16" fill="#224422" stroke="#2A5A2A" stroke-width="1"/>
+        <rect x="94" y="102" width="32" height="14" fill="#264826" stroke="#2A5A2A" stroke-width="1"/>
+        <rect x="104" y="90" width="12" height="12" fill="#2A4C2A" stroke="#50C878" stroke-width="1.5"/>
+        <!-- Flame at top -->
+        <path d="M107 90 Q110 80 113 90" fill="rgba(80,200,120,0.7)" stroke="none"/>
+        <!-- Jungle -->
+        <circle cx="25" cy="145" r="22" fill="#0A2A0A" stroke="#1A4A1A" stroke-width="1"/>
+        <circle cx="40" cy="130" r="18" fill="#0E2E0E" stroke="none"/>
+        <circle cx="195" cy="148" r="20" fill="#0A2A0A" stroke="#1A4A1A" stroke-width="1"/>
+        <circle cx="180" cy="135" r="16" fill="#0E2E0E" stroke="none"/>
+        <!-- Ballgame court lines -->
+        <rect x="45" y="158" width="130" height="8" fill="none" stroke="rgba(80,200,120,0.3)" stroke-width="1" stroke-dasharray="5 4"/>
+        <!-- Death lord symbol -->
+        <circle cx="50" cy="50" r="16" fill="rgba(80,200,120,0.1)" stroke="rgba(80,200,120,0.4)" stroke-width="1.5"/>
+        <path d="M42 50 L58 50 M50 42 L50 58" stroke="rgba(80,200,120,0.6)" stroke-width="2"/>
+      </svg>
+      <div class="loc-dot" style="left:102px;top:90px;" data-name="Temple of the Lords"></div>
+      <div class="loc-dot" style="left:50px;top:155px;" data-name="The Ballcourt"></div>
+      <div class="loc-dot" style="left:165px;top:140px;" data-name="River of Blood"></div>
+      <div class="loc-dot" style="left:44px;top:44px;" data-name="Council Chamber"></div>
+    </div>
+
+    <!-- 5. KUR STRAND — Sumerian — center left -->
+    <div class="strand" id="s-kur" style="left:680px;top:820px;"
+      data-id="kur" data-name="Kur Strand" data-myth="Sumerian Mythology">
+      <div class="strand-glow" style="background:radial-gradient(circle,rgba(210,120,60,0.5),transparent 70%);"></div>
+      <div class="strand-label"><span class="lname" style="color:#D47830;">KUR STRAND</span><span class="lsub">SUMERIAN MYTHOLOGY</span></div>
+      <svg width="200" height="175" class="strand-shape" viewBox="0 0 200 175">
+        <defs>
+          <radialGradient id="g-kur" cx="50%" cy="50%" r="55%">
+            <stop offset="0%" stop-color="#1E1004"/>
+            <stop offset="100%" stop-color="#0E0802"/>
+          </radialGradient>
+        </defs>
+        <ellipse cx="100" cy="87" rx="90" ry="75" fill="url(#g-kur)" stroke="#D47830" stroke-width="2"/>
+        <!-- Ziggurat -->
+        <rect x="40" y="140" width="120" height="12" fill="#2A1804" stroke="#6A3808" stroke-width="1.5"/>
+        <rect x="52" y="125" width="96" height="15" fill="#301C06" stroke="#6A3808" stroke-width="1.5"/>
+        <rect x="64" y="112" width="72" height="13" fill="#362008" stroke="#6A3808" stroke-width="1.5"/>
+        <rect x="76" y="100" width="48" height="12" fill="#3C2408" stroke="#D47830" stroke-width="1.5"/>
+        <!-- Gate at top (Inanna's) -->
+        <rect x="90" y="86" width="20" height="14" fill="none" stroke="#D47830" stroke-width="2"/>
+        <path d="M90 86 Q100 78 110 86" fill="none" stroke="#D47830" stroke-width="2"/>
+        <!-- Seven gates (dots descending) -->
+        <circle cx="100" cy="82" r="3" fill="#D47830" opacity="0.9"/>
+        <circle cx="100" cy="98" r="3" fill="#D47830" opacity="0.75"/>
+        <circle cx="100" cy="114" r="3" fill="#D47830" opacity="0.6"/>
+        <circle cx="100" cy="130" r="3" fill="#D47830" opacity="0.45"/>
+        <circle cx="100" cy="146" r="3" fill="#D47830" opacity="0.3"/>
+        <!-- Stars (cuneiform sky) -->
+        <circle cx="30" cy="35" r="2.5" fill="rgba(210,120,60,0.7)"/>
+        <circle cx="170" cy="28" r="2" fill="rgba(210,120,60,0.6)"/>
+        <circle cx="155" cy="48" r="1.5" fill="rgba(210,120,60,0.5)"/>
+        <circle cx="45" cy="55" r="2" fill="rgba(210,120,60,0.4)"/>
+      </svg>
+      <div class="loc-dot" style="left:88px;top:82px;" data-name="Gate of Inanna"></div>
+      <div class="loc-dot" style="left:38px;top:120px;" data-name="The Seven Gates"></div>
+      <div class="loc-dot" style="left:152px;top:108px;" data-name="Ereshkigal's Court"></div>
+    </div>
+
+    <!-- 6. SLAVIC STRAND — Baba Yaga — center -->
+    <div class="strand" id="s-slavic" style="left:1060px;top:750px;"
+      data-id="slavic" data-name="Leshy Strand" data-myth="Slavic Mythology">
+      <div class="strand-glow" style="background:radial-gradient(circle,rgba(160,100,200,0.5),transparent 70%);"></div>
+      <div class="strand-label"><span class="lname" style="color:#A064C8;">LESHY STRAND</span><span class="lsub">SLAVIC MYTHOLOGY</span></div>
+      <svg width="210" height="180" class="strand-shape" viewBox="0 0 210 180">
+        <defs>
+          <radialGradient id="g-slav" cx="50%" cy="50%" r="55%">
+            <stop offset="0%" stop-color="#100818"/>
+            <stop offset="100%" stop-color="#080410"/>
+          </radialGradient>
+        </defs>
+        <ellipse cx="105" cy="90" rx="95" ry="78" fill="url(#g-slav)" stroke="#A064C8" stroke-width="2"/>
+        <!-- Dense forest -->
+        <polygon points="20,165 35,120 50,165" fill="#1A0828" stroke="#2A1040" stroke-width="1"/>
+        <polygon points="38,165 55,108 72,165" fill="#1E0C2E" stroke="#2A1040" stroke-width="1"/>
+        <polygon points="56,165 75,95 94,165" fill="#1A0828" stroke="#2A1040" stroke-width="1"/>
+        <polygon points="115,165 135,100 155,165" fill="#1A0828" stroke="#2A1040" stroke-width="1"/>
+        <polygon points="140,165 158,112 175,165" fill="#1E0C2E" stroke="#2A1040" stroke-width="1"/>
+        <polygon points="160,165 178,120 196,165" fill="#1A0828" stroke="#2A1040" stroke-width="1"/>
+        <!-- Baba Yaga's Hut (on chicken legs!) -->
+        <rect x="92" y="105" width="26" height="22" fill="#2A1040" stroke="#A064C8" stroke-width="1.5"/>
+        <polygon points="92,105 105,90 118,105" fill="#340C50" stroke="#A064C8" stroke-width="1.5"/>
+        <!-- Chicken legs -->
+        <line x1="99" y1="127" x2="94" y2="148" stroke="#A064C8" stroke-width="2"/>
+        <line x1="111" y1="127" x2="116" y2="148" stroke="#A064C8" stroke-width="2"/>
+        <line x1="94" y1="148" x2="88" y2="155" stroke="#A064C8" stroke-width="1.5"/>
+        <line x1="94" y1="148" x2="100" y2="155" stroke="#A064C8" stroke-width="1.5"/>
+        <line x1="116" y1="148" x2="110" y2="155" stroke="#A064C8" stroke-width="1.5"/>
+        <line x1="116" y1="148" x2="122" y2="155" stroke="#A064C8" stroke-width="1.5"/>
+        <!-- Fireflies/spirits -->
+        <circle cx="40" cy="75" r="2.5" fill="rgba(160,100,200,0.8)"/>
+        <circle cx="165" cy="68" r="2" fill="rgba(160,100,200,0.7)"/>
+        <circle cx="75" cy="55" r="1.5" fill="rgba(160,100,200,0.6)"/>
+        <circle cx="155" cy="85" r="2" fill="rgba(160,100,200,0.7)"/>
+        <!-- Moon -->
+        <path d="M 175 30 A 16 16 0 1 1 175 62 A 10 10 0 1 0 175 30" fill="rgba(160,100,200,0.5)" stroke="rgba(160,100,200,0.7)" stroke-width="1"/>
+      </svg>
+      <div class="loc-dot" style="left:98px;top:102px;" data-name="Baba Yaga's Hut"></div>
+      <div class="loc-dot" style="left:44px;top:128px;" data-name="Memory Market"></div>
+      <div class="loc-dot" style="left:160px;top:118px;" data-name="The Boundary River"></div>
+    </div>
+
+    <!-- 7. THE VEIL TRANSIT — CENTER — special -->
+    <div class="strand" id="s-veil" style="left:1000px;top:480px;"
+      data-id="veil" data-name="The Veil" data-myth="In-Between Space">
+      <div class="strand-glow" style="background:radial-gradient(circle,rgba(62,207,207,0.6),transparent 65%);width:340px;height:340px;top:-50px;left:-50px;"></div>
+      <div class="strand-label" style="bottom: calc(100% + 10px);"><span class="lname" style="color:#3ECFCF;font-size:16px;">THE VEIL</span><span class="lsub">IN-BETWEEN SPACE · ALL STRANDS CONNECT HERE</span></div>
+      <svg width="240" height="230" class="strand-shape" viewBox="0 0 240 230">
+        <defs>
+          <radialGradient id="g-veil" cx="50%" cy="50%" r="55%">
+            <stop offset="0%" stop-color="#0A2030"/>
+            <stop offset="100%" stop-color="#050F18"/>
+          </radialGradient>
+        </defs>
+        <!-- Outer ring -->
+        <circle cx="120" cy="115" r="108" fill="url(#g-veil)" stroke="#3ECFCF" stroke-width="2" stroke-dasharray="8 4"/>
+        <!-- Inner ley-line rings -->
+        <circle cx="120" cy="115" r="85" fill="none" stroke="rgba(62,207,207,0.2)" stroke-width="1" stroke-dasharray="4 6"/>
+        <circle cx="120" cy="115" r="60" fill="none" stroke="rgba(62,207,207,0.15)" stroke-width="1"/>
+        <circle cx="120" cy="115" r="35" fill="none" stroke="rgba(62,207,207,0.25)" stroke-width="1.5"/>
+        <!-- Ley lines radiating out -->
+        <line x1="120" y1="30" x2="120" y2="115" stroke="rgba(62,207,207,0.4)" stroke-width="1.5"/>
+        <line x1="207" y1="62" x2="120" y2="115" stroke="rgba(62,207,207,0.4)" stroke-width="1.5"/>
+        <line x1="207" y1="168" x2="120" y2="115" stroke="rgba(62,207,207,0.4)" stroke-width="1.5"/>
+        <line x1="120" y1="200" x2="120" y2="115" stroke="rgba(62,207,207,0.4)" stroke-width="1.5"/>
+        <line x1="33" y1="168" x2="120" y2="115" stroke="rgba(62,207,207,0.4)" stroke-width="1.5"/>
+        <line x1="33" y1="62" x2="120" y2="115" stroke="rgba(62,207,207,0.4)" stroke-width="1.5"/>
+        <!-- Gate symbols at ley ends -->
+        <circle cx="120" cy="30" r="5" fill="#3ECFCF" opacity="0.8"/>
+        <circle cx="207" cy="62" r="5" fill="#3ECFCF" opacity="0.8"/>
+        <circle cx="207" cy="168" r="5" fill="#3ECFCF" opacity="0.8"/>
+        <circle cx="120" cy="200" r="5" fill="#3ECFCF" opacity="0.8"/>
+        <circle cx="33" cy="168" r="5" fill="#3ECFCF" opacity="0.8"/>
+        <circle cx="33" cy="62" r="5" fill="#3ECFCF" opacity="0.8"/>
+        <!-- Center: Compass -->
+        <circle cx="120" cy="115" r="26" fill="#060E1A" stroke="#D4A017" stroke-width="2.5"/>
+        <circle cx="120" cy="115" r="19" fill="#080C14" stroke="#8B6914" stroke-width="1"/>
+        <!-- Compass needle -->
+        <polygon points="120,94 123,115 120,108 117,115" fill="#C0392B"/>
+        <polygon points="120,136 123,115 120,122 117,115" fill="#D4A017"/>
+        <circle cx="120" cy="115" r="4" fill="#D4A017" stroke="#0D0D0D" stroke-width="1"/>
+        <!-- Floating Veilborn creatures (abstract) -->
+        <path d="M55 80 Q65 68 75 80 Q65 92 55 80Z" fill="rgba(62,207,207,0.2)" stroke="rgba(62,207,207,0.4)" stroke-width="1"/>
+        <path d="M170 85 Q178 75 185 85 Q178 95 170 85Z" fill="rgba(62,207,207,0.15)" stroke="rgba(62,207,207,0.35)" stroke-width="1"/>
+      </svg>
+      <div class="loc-dot" style="left:108px;top:108px;" data-name="Compass Gate (Centre)"></div>
+      <div class="loc-dot" style="left:42px;top:60px;" data-name="Veilborn Market"></div>
+      <div class="loc-dot" style="left:195px;top:55px;" data-name="The Black Market"></div>
+      <div class="loc-dot" style="left:195px;top:160px;" data-name="Archive Waystation"></div>
+      <div class="loc-dot" style="left:42px;top:160px;" data-name="Refugee Transit Camp"></div>
+    </div>
+
+    <!-- 8. THE UNRAVELED — far right — consumed -->
+    <div class="strand" id="s-unraveled" style="left:1900px;top:560px;"
+      data-id="unraveled" data-name="The Unraveled" data-myth="Consumed Dimensions">
+      <div class="strand-glow" style="background:radial-gradient(circle,rgba(192,57,43,0.4),transparent 70%);"></div>
+      <div class="strand-label"><span class="lname" style="color:#C0392B;">THE UNRAVELED</span><span class="lsub">CONSUMED DIMENSIONS · DANGER</span></div>
+      <svg width="280" height="240" class="strand-shape" viewBox="0 0 280 240">
+        <defs>
+          <filter id="unravel-filter">
+            <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="4" result="noise"/>
+            <feDisplacementMap in="SourceGraphic" in2="noise" scale="4" xChannelSelector="R" yChannelSelector="G"/>
+          </filter>
+        </defs>
+        <!-- Black and white half-erased aesthetic -->
+        <!-- Crumbling landscape (sketch-like) -->
+        <ellipse cx="140" cy="120" rx="125" ry="105" fill="#0A0808" stroke="#C0392B" stroke-width="1.5" stroke-dasharray="6 3" filter="url(#unravel-filter)"/>
+        <!-- Partial structures (half-erased) -->
+        <rect x="40" y="100" width="60" height="80" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="1.5" stroke-dasharray="5 3"/>
+        <polygon points="40,100 70,50 100,100" fill="none" stroke="rgba(255,255,255,0.3)" stroke-width="1.5" stroke-dasharray="4 4"/>
+        <!-- Half there, half gone -->
+        <rect x="160" y="80" width="80" height="100" fill="rgba(255,255,255,0.04)" stroke="rgba(255,255,255,0.25)" stroke-width="1" stroke-dasharray="3 5"/>
+        <!-- Crumbling edges -->
+        <path d="M30 140 Q50 130 70 145 Q90 155 110 135 Q130 120 150 140" fill="none" stroke="rgba(192,57,43,0.4)" stroke-width="1" stroke-dasharray="3 4"/>
+        <!-- The Architect silhouette - distant -->
+        <path d="M220 80 L220 130 L228 130 L228 80" fill="rgba(192,57,43,0.25)" stroke="rgba(192,57,43,0.5)" stroke-width="1"/>
+        <circle cx="224" cy="74" r="8" fill="rgba(192,57,43,0.2)" stroke="rgba(192,57,43,0.5)" stroke-width="1"/>
+        <!-- Static/noise particles -->
+        <circle cx="80" cy="60" r="1.5" fill="rgba(255,255,255,0.5)"/>
+        <circle cx="120" cy="45" r="1" fill="rgba(255,255,255,0.4)"/>
+        <circle cx="190" cy="55" r="1.5" fill="rgba(255,255,255,0.3)"/>
+        <circle cx="55" cy="155" r="1" fill="rgba(255,255,255,0.4)"/>
+        <circle cx="200" cy="170" r="1.5" fill="rgba(255,255,255,0.3)"/>
+        <!-- WARNING text glyph -->
+        <text x="100" y="195" font-family="serif" font-size="11" fill="rgba(192,57,43,0.5)" letter-spacing="3">⚠ CONSUMED</text>
+      </svg>
+      <div class="loc-dot" style="left:50px;top:98px;" data-name="Erased Viking Hall"></div>
+      <div class="loc-dot" style="left:155px;top:85px;" data-name="Partially-Consumed Palace"></div>
+      <div class="loc-dot" style="left:218px;top:66px;" data-name="The Architect's Mark"></div>
+    </div>
+
+    <!-- 9. HOME — Earth — far left -->
+    <div class="strand" id="s-earth" style="left:120px;top:1000px;"
+      data-id="earth" data-name="Earth (Home)" data-myth="The Real World · Ohio, USA">
+      <div class="strand-glow" style="background:radial-gradient(circle,rgba(100,180,100,0.4),transparent 70%);"></div>
+      <div class="strand-label"><span class="lname" style="color:#78B878;">EARTH — HOME</span><span class="lsub">THE REAL WORLD · ELI'S ORIGIN</span></div>
+      <svg width="190" height="160" class="strand-shape" viewBox="0 0 190 160">
+        <defs>
+          <radialGradient id="g-earth" cx="50%" cy="50%" r="55%">
+            <stop offset="0%" stop-color="#101814"/>
+            <stop offset="100%" stop-color="#080E0A"/>
+          </radialGradient>
+        </defs>
+        <ellipse cx="95" cy="80" rx="84" ry="68" fill="url(#g-earth)" stroke="#78B878" stroke-width="2" stroke-dasharray="6 2"/>
+        <!-- Washed-out suburban street -->
+        <!-- Road -->
+        <rect x="70" y="55" width="16" height="90" fill="rgba(120,140,120,0.2)" stroke="rgba(120,140,120,0.3)" stroke-width="1"/>
+        <line x1="78" y1="55" x2="78" y2="145" stroke="rgba(255,255,255,0.12)" stroke-width="1" stroke-dasharray="8 5"/>
+        <!-- Houses (flat, desaturated) -->
+        <rect x="22" y="75" width="40" height="35" fill="rgba(140,160,140,0.15)" stroke="rgba(140,160,140,0.3)" stroke-width="1"/>
+        <polygon points="22,75 42,55 62,75" fill="rgba(140,160,140,0.12)" stroke="rgba(140,160,140,0.25)" stroke-width="1"/>
+        <rect x="108" y="78" width="50" height="32" fill="rgba(140,160,140,0.15)" stroke="rgba(140,160,140,0.3)" stroke-width="1"/>
+        <polygon points="108,78 133,60 158,78" fill="rgba(140,160,140,0.12)" stroke="rgba(140,160,140,0.25)" stroke-width="1"/>
+        <!-- Storage unit (where compass was found) -->
+        <rect x="28" y="120" width="35" height="20" fill="rgba(200,180,120,0.15)" stroke="rgba(212,160,23,0.5)" stroke-width="1.5"/>
+        <text x="30" y="133" font-family="monospace" font-size="7" fill="rgba(212,160,23,0.6)">STORAGE</text>
+        <!-- Compass glow in storage unit -->
+        <circle cx="45" cy="128" r="4" fill="rgba(212,160,23,0.3)" stroke="rgba(212,160,23,0.7)" stroke-width="1"/>
+        <!-- Mara's house window light -->
+        <rect x="122" y="85" width="10" height="8" fill="rgba(255,240,180,0.3)" stroke="rgba(255,240,180,0.5)" stroke-width="1"/>
+      </svg>
+      <div class="loc-dot" style="left:36px;top:118px;" data-name="Grandfather's Storage Unit"></div>
+      <div class="loc-dot" style="left:118px;top:76px;" data-name="Vance Family Home"></div>
+      <div class="loc-dot" style="left:70px;top:52px;" data-name="The Compass Gate (Hidden)"></div>
+    </div>
+
+    <!-- LEY LINES SVG (drawn in JS) -->
+
+  </div><!-- end map-root -->
+</div><!-- end viewport -->
+
+<!-- INFO PANEL -->
+<div id="panel">
+  <button id="panel-close">✕</button>
+  <div id="panel-header">
+    <div id="panel-strand-tag"></div>
+    <div id="panel-title"></div>
+    <div id="panel-myth"></div>
+    <div id="panel-divider"></div>
+  </div>
+  <div id="panel-body"></div>
+</div>
+
+<!-- LEGEND -->
+<div id="legend">
+  <div class="legend-title">Strand Key</div>
+  <div class="legend-item"><div class="legend-swatch" style="background:#6AA0F0;"></div><div class="legend-label">Norse</div></div>
+  <div class="legend-item"><div class="legend-swatch" style="background:#F0C840;"></div><div class="legend-label">Greek</div></div>
+  <div class="legend-item"><div class="legend-swatch" style="background:#D4A017;"></div><div class="legend-label">Egyptian</div></div>
+  <div class="legend-item"><div class="legend-swatch" style="background:#50C878;"></div><div class="legend-label">Mayan</div></div>
+  <div class="legend-item"><div class="legend-swatch" style="background:#D47830;"></div><div class="legend-label">Sumerian</div></div>
+  <div class="legend-item"><div class="legend-swatch" style="background:#A064C8;"></div><div class="legend-label">Slavic</div></div>
+  <div class="legend-item"><div class="legend-swatch" style="background:#3ECFCF;border:2px solid #3ECFCF;"></div><div class="legend-label">The Veil (Centre)</div></div>
+  <div class="legend-item"><div class="legend-swatch" style="background:#C0392B;border-style:dashed;"></div><div class="legend-label">The Unraveled</div></div>
+  <div class="legend-item"><div class="legend-swatch" style="background:#78B878;border-style:dashed;"></div><div class="legend-label">Earth (Home)</div></div>
+</div>
+
+<!-- TOOLTIP -->
+<div id="tooltip"></div>
+
+<!-- COMPASS WIDGET -->
+<svg id="compass-widget" viewBox="0 0 80 80">
+  <circle cx="40" cy="40" r="36" fill="rgba(4,8,15,0.9)" stroke="#D4A017" stroke-width="2"/>
+  <circle cx="40" cy="40" r="28" fill="rgba(4,8,15,0.8)" stroke="#8B6914" stroke-width="1"/>
+  <polygon points="40,12 43,40 40,32 37,40" fill="#C0392B" id="needle-n"/>
+  <polygon points="40,68 43,40 40,48 37,40" fill="#D4A017" id="needle-s"/>
+  <circle cx="40" cy="40" r="5" fill="#D4A017" stroke="#0D0D0D" stroke-width="1"/>
+  <text x="40" y="10" text-anchor="middle" font-family="Cinzel,serif" font-size="8" fill="rgba(212,160,23,0.5)">N</text>
+</svg>
+
+<script>
+// ════════════════════════════════
+// STRAND DATA
+// ════════════════════════════════
+const STRANDS = {
+  asgard: {
+    name: "Asgard Strand",
+    myth: "Norse Mythology",
+    color: "#6AA0F0",
+    status: "UNSTABLE — POST-RAGNAROK",
+    statusColor: "#C0392B",
+    description: `The Norse mythological dimension, ravaged by an early Ragnarok. The gods who survived are <em>diminished</em>, hiding in what remains of the nine worlds. The grand halls of Asgard have crumbled. The Bifrost is broken.`,
+    atmosphere: `Cold blues and grays dominate. Two moons — one ice-pale, one amber. The fjords are impossibly deep. Time runs slower here than in the Veil.`,
+    locations: [
+      { name: "Coastal Village", desc: "Settlement of Norse survivors. Led by one-eyed elder Astrid. Where Eli first makes allies. The five Loki fragments wander nearby." },
+      { name: "Loki's Road", desc: "An unpaved road where the five Loki fragments argue constantly. Locals avoid it. Eli finds it fascinating." },
+      { name: "Allfather's Ruin", desc: "What remains of Odin's hall. Now a crumbling cairn. Something is buried beneath it that Eli hasn't found yet." },
+    ],
+    episodes: ["E01 — Wrong Turn (PILOT)", "E05 — Three Hundred Years of Rain", "E11 — Loki's Theorem"],
+    notes: "The Asgard Strand is the audience's first introduction to the Veil. Its Viking-woodcut aesthetic and dual moons establish the show's visual language. Astrid is a recurring anchor character throughout the season."
+  },
+  olympus: {
+    name: "Olympus Strand",
+    myth: "Greek Mythology",
+    color: "#F0C840",
+    status: "BUREAUCRATICALLY STABLE",
+    statusColor: "#D4A017",
+    description: `The Greek mythological dimension, where Mount Olympus has become a <em>labyrinthine divine bureaucracy</em>. The gods are still powerful but buried under paperwork, committees, and procedural gridlock. Prometheus runs an underground resistance nobody's joined yet.`,
+    atmosphere: `Marble whites and terracotta at the summit; desaturated ruins at the base. Ultra-saturated in official spaces; washed-out in the streets below. Lightning storms are standard weather.`,
+    locations: [
+      { name: "Mount Olympus HQ", desc: "The divine bureaucracy. 47 departments. 8,000 years of backlogged appeals. Hermes is the only one who actually does work. Athena's department has the best ideas; nobody reads them." },
+      { name: "Prometheus Underground", desc: "A resistance with no members except Prometheus and whoever he's convinced this week. He is extremely passionate. He is also technically still chained to something." },
+      { name: "Hermes' Route", desc: "The delivery lanes used by Hermes to move messages across the Strand. The only part of Olympus that functions correctly." },
+      { name: "The Agora (Ruins)", desc: "The ancient marketplace, now a ruin. Mortals once came here to bargain with gods. The gates are still standing. Occasionally, someone walks through them." },
+    ],
+    episodes: ["E02 — Paper Gods", "E15 — The Returned"],
+    notes: "The Olympus Strand is the show's primary comedy Strand — divine bureaucracy played completely straight. The prophecy revealed in E15 uses Eli's actual last name, which is the episode's central mystery payoff."
+  },
+  duat: {
+    name: "Duat Strand",
+    myth: "Egyptian Mythology",
+    color: "#D4A017",
+    status: "CRITICAL — SYSTEMIC COLLAPSE",
+    statusColor: "#C0392B",
+    description: `The Egyptian underworld dimension, currently in a state of systemic overload. The dead outnumber the living three-to-one in the Duat, and Anubis is processing souls at capacity with no support. The overflow has begun spilling into the living sections of the Strand.`,
+    atmosphere: `Deep golds and lapis lazuli. Hieroglyph patterns animate into the backgrounds. The pyramids' capstones glow faintly at night. The air smells of sand and cedarwood.`,
+    locations: [
+      { name: "Hall of Two Truths", desc: "Where souls are judged. Anubis weighs the heart against the feather of Ma'at. Currently has a four-thousand-year backlog and a ticketing system that doesn't work." },
+      { name: "Anubis' Registry", desc: "The soul records. Every mortal who has ever died in the Egyptian tradition is filed here. Including, in E10, someone Eli recognizes. A page has been removed from one file." },
+      { name: "Soul Overflow Camps", desc: "Where the unprocessed dead wait. Orderly. Resigned. Heartbreaking. Eli's most emotionally devastating episode happens here." },
+      { name: "Eye of Ra Observatory", desc: "High above the Duat, where Ra's solar barque passes each night. The gold light from here is what powers the pyramid capstones. Something is dimming it." },
+    ],
+    episodes: ["E07 — What the River Remembers", "E10 — The Weight of the Dead (HEAVY)"],
+    notes: "The Duat Strand contains the season's most emotionally devastating episode (E10). No jokes. Full grief. The removed page from the soul registry is a mystery thread that connects to the Architect and to Eli's grandfather."
+  },
+  xibalba: {
+    name: "Xibalba Strand",
+    myth: "Mayan Mythology",
+    color: "#50C878",
+    status: "ACTIVE — POLITICALLY COMPLEX",
+    statusColor: "#50C878",
+    description: `The Mayan mythological underworld dimension. Xibalba is a place of <em>challenge and transformation</em> — the Lords of Death are terrifying, but also weirdly bureaucratic about the rules. You can survive Xibalba if you understand its logic. Eli's bookishness saves lives here.`,
+    atmosphere: `Dense jungle pressing at the edges. Obsidian surfaces. Bioluminescent fungi. The ballcourt is lit by torches that never go out. It is both beautiful and deeply unsettling.`,
+    locations: [
+      { name: "Temple of the Lords", desc: "Where the twelve Lords of Xibalba hold court. They are terrifying. They are also extremely particular about procedure. Bringing the right offering gets you further than any weapon." },
+      { name: "The Ballcourt", desc: "The Ballgame of the Dead. Eli must compete or forfeit the compass. The rules are specific, ancient, and known — to anyone who's read the Popol Vuh. Eli has read the Popol Vuh." },
+      { name: "River of Blood", desc: "One of the rivers of Xibalba. Crossing it requires a specific ritual that Eli figures out from his journal notes. Nyx refuses to explain why they already know the way." },
+      { name: "Council Chamber", desc: "Where visiting outsiders negotiate with the Lords. Eli is the first compass-bearer to reach it in three hundred years. The Lords have been expecting him." },
+    ],
+    episodes: ["E04 — Children of Xibalba"],
+    notes: "Xibalba is the show's first action-heavy episode. The ballgame sequence is the season's first major set piece. Eli's win via technicality — he finds a rule the Lords forgot they'd written — establishes his character's signature move: winning through knowledge, not power."
+  },
+  kur: {
+    name: "Kur Strand",
+    myth: "Sumerian Mythology",
+    color: "#D47830",
+    status: "ANCIENT — DEEPLY LAYERED",
+    statusColor: "#D47830",
+    description: `The Sumerian underworld dimension, structured around <em>Inanna's Descent</em> — the myth in which the goddess of heaven descends through seven gates to the underworld, surrendering something at each. The Strand embodies this structure architecturally: everything requires something given before you can go deeper.`,
+    atmosphere: `Deep terracotta and burnt orange. Cuneiform carvings cover every surface. The ziggurat is the axis of the world here. The sky is always pre-dawn, never quite arriving at morning.`,
+    locations: [
+      { name: "Gate of Inanna", desc: "The topmost of the seven gates. A door that requires a sacrifice the compass will not let Eli make. He has to find another way. He always does." },
+      { name: "The Seven Gates", desc: "Each gate descends deeper and demands more. Eli navigates by genuinely knowing the myth — his notes from three different translated editions of the relevant texts prove worth every margin annotation." },
+      { name: "Ereshkigal's Court", desc: "The throne of the queen of the underworld. She is not evil. She is the god of what is necessary and ignored. Her conversation with Eli in E17 is one of the season's most philosophically dense scenes." },
+    ],
+    episodes: ["E17 — The Mesopotamian Gate"],
+    notes: "The Kur Strand introduces a new mythology in Arc 3 and delivers one of the season's most intellectually ambitious episodes. Ereshkigal is written as a sympathetic, complex figure who gives Eli something important: the understanding that some things are necessary even when they hurt."
+  },
+  slavic: {
+    name: "Leshy Strand",
+    myth: "Slavic Mythology",
+    color: "#A064C8",
+    status: "NEUTRAL — INFORMATION RICH",
+    statusColor: "#A064C8",
+    description: `A Slavic mythological dimension dominated by deep forest and the presence of <em>Baba Yaga</em>, who operates an information exchange in her famous hut-on-chicken-legs. Everything has a price here. The currency is memory. Eli trades carefully.`,
+    atmosphere: `Purple-black forest, impossibly dense. Fireflies that are actually spirits. A half-moon that never moves. The hut is always somewhere slightly different than you left it.`,
+    locations: [
+      { name: "Baba Yaga's Hut", desc: "The information exchange. Baba Yaga is ancient, amoral, and genuinely helpful if you understand her business model. She does not lie. She also does not volunteer anything. Every visit costs a memory — choose carefully." },
+      { name: "Memory Market", desc: "A market beneath the trees where Veilborn traders sell stolen memories in glass bottles. The provenance of most memories is unclear. Some are from people who are still alive." },
+      { name: "The Boundary River", desc: "The edge of the Strand. Crossing it without permission means forgetting you ever crossed it. Nyx has crossed it before. Nyx does not say how." },
+    ],
+    episodes: ["E12 — The Cold Strand"],
+    notes: "The Leshy Strand is Arc 2's expansion episode. The information Eli buys about the Compass's origin — at the cost of one childhood memory — is critical to understanding the season's mystery. The memory he chooses to trade is not shown on screen. It is never explained."
+  },
+  veil: {
+    name: "The Veil",
+    myth: "In-Between Space",
+    color: "#3ECFCF",
+    status: "ACTIVE — SHOWING DAMAGE",
+    statusColor: "#D4A017",
+    description: `The Veil is not a dimension — it is the <em>connective tissue between all dimensions</em>. A vast, dark, beautiful fog-world threaded with glowing ley lines that connect the Strand gates. Veilborn creatures like Nyx evolved here. Ancient cosmic law governs it. Something is eating it from the inside.`,
+    atmosphere: `Deep indigo with bioluminescent teal ley lines. Sounds are muffled — your own heartbeat is louder than usual. Objects from other Strands sometimes drift through, lost. Time passes differently for different travelers.`,
+    locations: [
+      { name: "Compass Gate (Centre)", desc: "The central convergence point where all major ley lines intersect. The compass always points here when Eli is transitioning between Strands. Something ancient is buried at the exact centre." },
+      { name: "Veilborn Market", desc: "A permanent fixture — a market run by Veilborn creatures who trade information, objects, and favors. Nyx knows everyone here. Not all of those relationships are positive." },
+      { name: "The Black Market", desc: "Below the main market, accessible only by reputation or accident. Deals made here are not governed by Veil law. Eli visits in E06 and buys something he absolutely should not have." },
+      { name: "Archive Waystation", desc: "A Veilborn-maintained archive of dimensional records. Most of it is inaccessible. Some of it is specifically inaccessible to compass-bearers, which Eli finds suspicious." },
+      { name: "Refugee Transit Camp", desc: "Where the displaced from damaged Strands end up. Growing larger each episode. Direct evidence the Unraveling is accelerating. Eli starts keeping a count." },
+    ],
+    episodes: ["E03 — The Bargain Maker", "E06 — Market Day", "E16 — Split Decision", "E23 — Nyx's Debt"],
+    notes: "The Veil is the show's hub and the setting of its most intimate scenes. The Refugee Transit Camp serves as a visual season-long indicator of the Unraveling's progress — it should visibly grow between episodes without dialogue calling attention to it."
+  },
+  unraveled: {
+    name: "The Unraveled",
+    myth: "Consumed Dimensions",
+    color: "#C0392B",
+    status: "⚠ DO NOT ENTER — ARCHITECT TERRITORY",
+    statusColor: "#C0392B",
+    description: `Dimensions the <em>Architect has already consumed</em>. They appear as beautiful, haunting black-and-white sketches — like half-finished drawings someone abandoned mid-line. No inhabitants. No sound except faint static. The architecture of dead worlds still stands, but wrong.`,
+    atmosphere: `Monochrome. No color at all except for two things: the red light at the edge where the Unraveling is still active, and the gold pulse of the compass — which should not work here, but does.`,
+    locations: [
+      { name: "Erased Viking Hall", desc: "The first Unraveled location Eli sees. It was the great hall of a Norse Strand that no longer exists. The benches are still set for a feast that will never happen." },
+      { name: "Partially-Consumed Palace", desc: "A Strand mid-consumption. Half still colorful and alive; half gone to grey sketch. The line between them is visible and moving. Eli can see exactly where the Unraveling is working." },
+      { name: "The Architect's Mark", desc: "A symbol carved into every consumed Strand at the same location — the exact center. Eli photographs it in his journal. It takes him until E21 to realize what it is." },
+    ],
+    episodes: ["E08 — The Architect's Shadow", "E14 — Fissure", "E21 — Architect's Gambit"],
+    notes: "The Unraveled is the show's horror register — used sparingly so it retains impact. The black-and-white visual switch should be jarring every time. The Architect's mark being in the same location in every consumed Strand is a visual puzzle that rewards attentive viewers."
+  },
+  earth: {
+    name: "Earth — Home",
+    myth: "The Real World · Ohio, USA",
+    color: "#78B878",
+    status: "STABLE — ELI IS NOT HERE",
+    statusColor: "#888888",
+    description: `The real world. Eli's home. It looks mundane by design — flat color palette, slightly washed-out, everything normal in a way that feels almost wrong after the vibrancy of the Veil. <em>Mara</em> is here. Grandfather's hidden study is here. The compass gate is here, hidden.`,
+    atmosphere: `Desaturated midwestern suburban. Grey skies. Strip malls. The kind of town where extraordinary things don't happen — until they do. The color palette is specifically flatter than every other Strand, communicating the difference between ordinary and mythological.`,
+    locations: [
+      { name: "Grandfather's Storage Unit", desc: "Where everything began. Unit 14C. The brass compass was in a box labeled BOOKS. The storage facility manager does not remember renting the unit to anyone named Vance." },
+      { name: "Vance Family Home", desc: "Where Mara lives and investigates. The hidden study is behind the back wall of the basement. The family has lived here for three generations. The house was built the same year the compass was first documented." },
+      { name: "The Compass Gate (Hidden)", desc: "A dimensional gate that only activates for compass-bearers. Hidden in plain sight since the house was built. Mara finds it in E18. Eli doesn't know it exists." },
+    ],
+    episodes: ["E05 — Three Hundred Years of Rain (framing)", "E18 — Signal", "E19 — Mara Enters"],
+    notes: "Earth functions as a counterpoint to the Veil's grandeur. Its desaturated, mundane palette is intentional — when characters return to or reference home, the visual contrast communicates the weight of what Eli is missing. Mara's investigation subplot is the Earth narrative throughline."
+  }
+};
+
+// ════════════════════════════════
+// MAP INTERACTION ENGINE
+// ════════════════════════════════
+const viewport = document.getElementById('viewport');
+const mapRoot  = document.getElementById('map-root');
+const panel    = document.getElementById('panel');
+const tooltip  = document.getElementById('tooltip');
+
+let scale = 0.38, tx = 60, ty = 20;
+let isDragging = false, lastX = 0, lastY = 0;
+let activeStrand = null;
+
+function applyTransform(animated) {
+  if (animated) mapRoot.style.transition = 'transform 0.4s cubic-bezier(0.16,1,0.3,1)';
+  else mapRoot.style.transition = 'none';
+  mapRoot.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+  updateMiniMap();
+}
+
+// Drag to pan
+viewport.addEventListener('mousedown', e => {
+  if (e.target.closest('.strand') || e.target.closest('#panel')) return;
+  isDragging = true;
+  lastX = e.clientX; lastY = e.clientY;
+  mapRoot.classList.add('dragging');
+});
+window.addEventListener('mousemove', e => {
+  if (!isDragging) return;
+  tx += e.clientX - lastX;
+  ty += e.clientY - lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  applyTransform(false);
+});
+window.addEventListener('mouseup', () => { isDragging = false; mapRoot.classList.remove('dragging'); });
+
+// Scroll to zoom
+viewport.addEventListener('wheel', e => {
+  e.preventDefault();
+  const rect = viewport.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+  const oldScale = scale;
+  scale = Math.max(0.15, Math.min(1.2, scale - e.deltaY * 0.001));
+  tx = mx - (mx - tx) * (scale / oldScale);
+  ty = my - (my - ty) * (scale / oldScale);
+  applyTransform(false);
+}, { passive: false });
+
+// Buttons
+document.getElementById('btn-reset').addEventListener('click', () => {
+  scale = 0.38; tx = 60; ty = 20;
+  applyTransform(true);
+});
+document.getElementById('btn-zoomin').addEventListener('click', () => {
+  const cx = viewport.offsetWidth/2, cy = viewport.offsetHeight/2;
+  const oldScale = scale;
+  scale = Math.min(1.2, scale * 1.25);
+  tx = cx - (cx - tx) * (scale/oldScale);
+  ty = cy - (cy - ty) * (scale/oldScale);
+  applyTransform(true);
+});
+document.getElementById('btn-zoomout').addEventListener('click', () => {
+  const cx = viewport.offsetWidth/2, cy = viewport.offsetHeight/2;
+  const oldScale = scale;
+  scale = Math.max(0.15, scale / 1.25);
+  tx = cx - (cx - tx) * (scale/oldScale);
+  ty = cy - (cy - ty) * (scale/oldScale);
+  applyTransform(true);
+});
+
+// ── Panel open/close ──
+function openPanel(id) {
+  const data = STRANDS[id];
+  if (!data) return;
+  activeStrand = id;
+  document.querySelectorAll('.strand').forEach(s => s.classList.toggle('active', s.dataset.id === id));
+
+  document.getElementById('panel-strand-tag').textContent = '— STRAND PROFILE —';
+  document.getElementById('panel-strand-tag').style.color = data.color;
+  document.getElementById('panel-title').textContent = data.name;
+  document.getElementById('panel-title').style.color = data.color;
+  document.getElementById('panel-myth').textContent = data.myth;
+
+  const body = document.getElementById('panel-body');
+  body.innerHTML = `
+    <div class="panel-section">
+      <span class="status-badge" style="background:${data.statusColor}22;border:1px solid ${data.statusColor}55;color:${data.statusColor};">${data.status}</span>
+    </div>
+    <div class="panel-section">
+      <div class="panel-section-label">Overview</div>
+      <div class="panel-section-text">${data.description}</div>
+    </div>
+    <div class="panel-section">
+      <div class="panel-section-label">Atmosphere</div>
+      <div class="panel-section-text">${data.atmosphere}</div>
+    </div>
+    <div class="panel-section">
+      <div class="panel-section-label">Key Locations</div>
+      <div class="loc-list">${data.locations.map(l => `
+        <div class="loc-item" style="border-left-color:${data.color};">
+          <div><div class="loc-name">${l.name}</div><div class="loc-desc">${l.desc}</div></div>
+        </div>`).join('')}
+      </div>
+    </div>
+    <div class="panel-section">
+      <div class="panel-section-label">Featured Episodes</div>
+      <div class="ep-tags">${data.episodes.map(e => `<span class="ep-tag">${e}</span>`).join('')}</div>
+    </div>
+    <div class="panel-section">
+      <div class="panel-section-label">Production Notes</div>
+      <div class="panel-section-text">${data.notes}</div>
+    </div>
+  `;
+
+  panel.classList.add('open');
+}
+
+document.getElementById('panel-close').addEventListener('click', () => {
+  panel.classList.remove('open');
+  activeStrand = null;
+  document.querySelectorAll('.strand').forEach(s => s.classList.remove('active'));
+});
+
+// Strand click
+document.querySelectorAll('.strand').forEach(el => {
+  el.addEventListener('click', e => {
+    e.stopPropagation();
+    openPanel(el.dataset.id);
+  });
+});
+
+// Close panel on map click
+viewport.addEventListener('click', e => {
+  if (!e.target.closest('.strand') && !e.target.closest('#panel')) {
+    panel.classList.remove('open');
+    activeStrand = null;
+    document.querySelectorAll('.strand').forEach(s => s.classList.remove('active'));
+  }
+});
+
+// ── Tooltip for location dots ──
+document.querySelectorAll('.loc-dot').forEach(dot => {
+  dot.addEventListener('mouseenter', e => {
+    tooltip.textContent = dot.dataset.name;
+    tooltip.style.opacity = '1';
+  });
+  dot.addEventListener('mousemove', e => {
+    tooltip.style.left = (e.clientX + 14) + 'px';
+    tooltip.style.top  = (e.clientY - 28) + 'px';
+  });
+  dot.addEventListener('mouseleave', () => { tooltip.style.opacity = '0'; });
+  dot.addEventListener('click', e => { e.stopPropagation(); });
+});
+
+// ── Draw Ley Lines ──
+function drawLeyLines() {
+  const svg = document.getElementById('veil-svg');
+  const strands = {
+    asgard:    { x: 530,  y: 330 },
+    olympus:   { x: 1020, y: 280 },
+    duat:      { x: 1515, y: 365 },
+    xibalba:   { x: 450,  y: 990 },
+    kur:       { x: 780,  y: 908 },
+    slavic:    { x: 1165, y: 840 },
+    veil:      { x: 1120, y: 595 },
+    unraveled: { x: 2040, y: 680 },
+    earth:     { x: 215,  y: 1080 },
+  };
+  const colors = {
+    asgard: '#6AA0F0', olympus: '#F0C840', duat: '#D4A017',
+    xibalba: '#50C878', kur: '#D47830', slavic: '#A064C8',
+    unraveled: '#C0392B', earth: '#78B878'
+  };
+  const veil = strands.veil;
+
+  Object.entries(strands).forEach(([id, pos]) => {
+    if (id === 'veil') return;
+    const col = colors[id] || '#3ECFCF';
+    const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+    line.setAttribute('x1', pos.x); line.setAttribute('y1', pos.y);
+    line.setAttribute('x2', veil.x); line.setAttribute('y2', veil.y);
+    line.setAttribute('stroke', col);
+    line.setAttribute('stroke-width', id === 'unraveled' ? '1.5' : '2');
+    line.setAttribute('stroke-opacity', id === 'unraveled' ? '0.25' : '0.35');
+    line.setAttribute('stroke-dasharray', id === 'earth' ? '10 6' : id === 'unraveled' ? '4 6' : '0');
+    svg.appendChild(line);
+
+    // Animated pulse dot along line
+    const circle = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    circle.setAttribute('r', '4');
+    circle.setAttribute('fill', col);
+    circle.setAttribute('opacity', '0.7');
+    const anim = document.createElementNS('http://www.w3.org/2000/svg','animateMotion');
+    anim.setAttribute('dur', (3 + Math.random()*4).toFixed(1) + 's');
+    anim.setAttribute('repeatCount','indefinite');
+    anim.setAttribute('begin', (Math.random()*3).toFixed(1) + 's');
+    const mpath = document.createElementNS('http://www.w3.org/2000/svg','mpath');
+    // inline path
+    const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+    path.setAttribute('d', `M${pos.x},${pos.y} L${veil.x},${veil.y}`);
+    path.setAttribute('id', `ley-${id}`);
+    svg.appendChild(path);
+    mpath.setAttributeNS('http://www.w3.org/1999/xlink','href',`#ley-${id}`);
+    anim.appendChild(mpath);
+    circle.appendChild(anim);
+    svg.appendChild(circle);
+  });
+}
+drawLeyLines();
+
+// ── Veil particles ──
+function spawnParticles() {
+  const canvas = document.getElementById('veil-canvas');
+  canvas.width = 3200; canvas.height = 2400;
+  const ctx = canvas.getContext('2d');
+
+  const particles = Array.from({length:280}, () => ({
+    x: Math.random()*3200, y: Math.random()*2400,
+    r: 0.8 + Math.random()*2.5,
+    speed: 0.12 + Math.random()*0.35,
+    angle: Math.random()*Math.PI*2,
+    hue: Math.random() < 0.7 ? 180 : 45, // teal or gold
+    life: Math.random(),
+    maxLife: 0.5 + Math.random()*0.5
+  }));
+
+  function tick() {
+    ctx.clearRect(0,0,3200,2400);
+    particles.forEach(p => {
+      p.life += p.speed * 0.004;
+      if (p.life > 1) { p.life = 0; p.x = Math.random()*3200; p.y = Math.random()*2400; }
+      const alpha = p.life < p.maxLife
+        ? (p.life / p.maxLife) * 0.5
+        : ((1 - p.life) / (1 - p.maxLife)) * 0.5;
+      ctx.beginPath();
+      ctx.arc(p.x + Math.sin(p.life*6)*8, p.y + Math.cos(p.life*4)*6, p.r, 0, Math.PI*2);
+      ctx.fillStyle = `hsla(${p.hue}, 80%, 65%, ${alpha})`;
+      ctx.fill();
+    });
+    requestAnimationFrame(tick);
+  }
+  tick();
+}
+spawnParticles();
+
+// ── Mini map ──
+function updateMiniMap() {
+  const mm = document.getElementById('mini-map');
+  const ind = document.getElementById('mini-viewport-indicator');
+  const scaleX = 160/3200, scaleY = 120/2400;
+  const vw = viewport.offsetWidth, vh = viewport.offsetHeight;
+  const visW = vw / scale, visH = vh / scale;
+  const visX = -tx / scale, visY = -ty / scale;
+  ind.style.left   = Math.max(0, visX * scaleX) + 'px';
+  ind.style.top    = Math.max(0, visY * scaleY) + 'px';
+  ind.style.width  = Math.min(160, visW * scaleX) + 'px';
+  ind.style.height = Math.min(120, visH * scaleY) + 'px';
+}
+
+// Create mini strand dots
+const miniPositions = {
+  asgard:    {x:530,y:330,col:'#6AA0F0'},
+  olympus:   {x:1020,y:280,col:'#F0C840'},
+  duat:      {x:1515,y:365,col:'#D4A017'},
+  xibalba:   {x:450,y:990,col:'#50C878'},
+  kur:       {x:780,y:908,col:'#D47830'},
+  slavic:    {x:1165,y:840,col:'#A064C8'},
+  veil:      {x:1120,y:595,col:'#3ECFCF'},
+  unraveled: {x:2040,y:680,col:'#C0392B'},
+  earth:     {x:215,y:1080,col:'#78B878'},
+};
+const mm = document.getElementById('mini-map');
+const scaleX = 160/3200, scaleY = 120/2400;
+Object.values(miniPositions).forEach(p => {
+  const dot = document.createElement('div');
+  dot.className = 'mini-strand-dot';
+  dot.style.cssText = `left:${p.x*scaleX}px;top:${p.y*scaleY}px;background:${p.col};`;
+  mm.appendChild(dot);
+});
+const ind = document.createElement('div');
+ind.id = 'mini-viewport-indicator';
+mm.appendChild(ind);
+updateMiniMap();
+
+// Compass slow rotation
+let compassAngle = 0;
+setInterval(() => {
+  compassAngle += 0.08;
+  const n = document.getElementById('needle-n');
+  const s = document.getElementById('needle-s');
+  if (n && s) {
+    // subtle wobble
+    const wobble = Math.sin(Date.now()*0.001) * 3;
+    const transform = `rotate(${wobble}, 40, 40)`;
+    n.setAttribute('transform', transform);
+    s.setAttribute('transform', transform);
+  }
+}, 40);
+
+// Initial transform
+applyTransform(false);
+</script>
+</body>
+</html>
